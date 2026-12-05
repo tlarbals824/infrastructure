@@ -32,11 +32,11 @@ data:
         concurrencylimit: 5
     http:
       addr: :5000
+    # OCI Object Storage Always Free API 한도(월 50,000건)를 넘기지 않도록
+    # 주기적 S3 스토리지 드라이버 폴링을 끈다.
     health:
       storagedriver:
-        enabled: true
-        interval: 10s
-        threshold: 3
+        enabled: false
 ---
 apiVersion: apps/v1
 kind: Deployment
