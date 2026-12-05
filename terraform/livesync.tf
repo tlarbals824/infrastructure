@@ -10,4 +10,8 @@ resource "oci_objectstorage_bucket" "livesync_backup" {
   access_type    = "NoPublicAccess"
   storage_tier   = "Standard"
   versioning     = "Disabled"
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }

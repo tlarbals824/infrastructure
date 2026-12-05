@@ -11,7 +11,7 @@ spec:
       crowdsecLapiScheme: http
       crowdsecLapiHost: infra-crowdsec-service.crowdsec.svc.cluster.local:8080
       crowdsecLapiPath: /
-      # LAPI 의 BOUNCER_KEY_ingress 와 같은 값이다. 키 이름은 SealedSecret 의 키.
+      # LAPI 의 BOUNCER_KEY_edge 와 같은 값이다. 키 이름은 SealedSecret 의 키.
       crowdsecLapiKeyFile: /etc/traefik/crowdsec/BOUNCER_KEY
       forwardedHeadersCustomName: CF-Connecting-IP
       # https://www.cloudflare.com/ips-v4 (2026-09-24).

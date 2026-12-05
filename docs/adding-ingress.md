@@ -9,25 +9,21 @@
 
 ## 추가 절차
 
-### 1단계: Cloudflare DNS에 A 레코드 추가
+### 1단계: Cloudflare DNS와 Access 설정
 
-`terraform/dns.tf`의 `local.public_hosts`에 이름을 추가합니다. 주소는 `local.nlb_ip`
+`terraform/dns.tf`의 `local.public_hosts`에 호스트 이름을 추가합니다. 주소는 `local.nlb_ip`
 (`134.185.104.125`)이고, `proxied = true` 여야 Access와 오리진 제한이 적용됩니다.
 
 ```hcl
-resource "cloudflare_record" "app" {
-  zone_id = var.cloudflare_zone_id
-  name    = "app"
-  content = local.nlb_ip
-  type    = "A"
-  proxied = true
-  ttl     = 1
+locals {
+  public_hosts = toset(["argocd", "serverless", "livesync", "app"])
+  access_hosts = toset(["argocd", "serverless", "app"])
 }
 ```
 
-로그인이 필요한 서비스면 `terraform/access.tf`에 Access 애플리케이션을 추가하고,
-같은 호스트를 `acme_challenge_hosts`에 넣습니다. ACME 경로 바이패스가 없으면
-Let's Encrypt HTTP-01이 Access 로그인에 막혀 인증서가 갱신되지 않습니다.
+로그인이 필요한 서비스면 같은 이름을 `local.access_hosts`에도 넣습니다. `terraform/access.tf`가
+Access 애플리케이션과 `/.well-known/acme-challenge/*` 바이패스를 함께 생성합니다. 바이패스가
+없으면 Let's Encrypt HTTP-01이 Access 로그인에 막혀 인증서가 갱신되지 않습니다.
 
 ### 2단계: Gateway 리스너, 인증서, HTTPRoute
 
@@ -51,8 +47,10 @@ Let's Encrypt HTTP-01이 Access 로그인에 막혀 인증서가 갱신되지 �
 ```
 
 서비스 네임스페이스에는 `Certificate`, Gateway가 Secret을 읽게 하는 `ReferenceGrant`,
-`HTTPRoute`를 둡니다. CrowdSec Middleware는 `k8s/components/crowdsec-bouncer`를
-그 kustomization의 component로 넣습니다.
+`HTTPRoute`, 그리고 CrowdSec `Middleware`(`middleware.yaml`)를 둡니다. Gateway API
+`ExtensionRef`에는 네임스페이스 필드가 없으므로 Middleware를 호스트 폴더마다 두고,
+`k8s/edge/kustomization.yaml`의 `components`에 `hosts/<이름>`을 추가합니다.
+(`scripts/lint_k8s_manifests.py`가 Cloudflare IPv4 목록 일치 여부를 검사합니다.)
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -84,7 +82,7 @@ spec:
 ```
 
 인증서는 Ingress annotation이 아니라 `Certificate`입니다. `dnsNames`에 같은 호스트를 넣습니다.
-cert-manager의 HTTP-01은 임시 Ingress를 만들므로 ClusterIssuer의 `ingressClassName: traefik`은 유지합니다.
+cert-manager의 HTTP-01은 `Gateway/public`에 임시 `HTTPRoute`를 붙이는 `gatewayHTTPRoute` solver를 사용합니다.
 
 ### 3단계: 적용
 
@@ -130,7 +128,7 @@ kubectl describe certificate <name> -n <namespace>
 **일반적인 원인:**
 
 - DNS 레코드가 없거나 아직 퍼지지 않음
-- Access가 ACME 경로를 막고 `acme_challenge_hosts`에 호스트가 없음
+- Access가 ACME 경로를 막고 `local.access_hosts` 설정이 누락됨
 - Gateway 리스너가 그 Secret을 가리키지 않음
 
 ### 502 Bad Gateway
@@ -160,11 +158,9 @@ kubectl logs -n edge deploy/infra-traefik
 
 ## 체크리스트
 
-- [ ] `terraform/dns.tf`에 proxied A 레코드 추가 (`local.nlb_ip`)
-- [ ] 비공개 서비스면 Access 애플리케이션과 `acme_challenge_hosts` 추가
-- [ ] `Gateway/public`에 HTTPS 리스너 추가
-- [ ] `Certificate`, `ReferenceGrant`, `HTTPRoute` 추가
-- [ ] `k8s/components/crowdsec-bouncer` component 포함
+- [ ] `terraform/dns.tf`의 `local.public_hosts`에 호스트 추가 (비공개 서비스면 `local.access_hosts`에도 추가)
+- [ ] `k8s/edge/hosts/<이름>/`에 `listener.yaml`, `certificate.yaml`, `reference-grant.yaml`, `httproute.yaml`, `middleware.yaml`, `kustomization.yaml` 추가
+- [ ] `k8s/edge/kustomization.yaml`의 `components`에 `hosts/<이름>` 추가
 - [ ] `main` 머지 후 Argo CD 동기화와 Terraform apply 확인
 - [ ] `kubectl get certificate` 로 READY 확인
 - [ ] 브라우저에서 HTTPS 접속 테스트

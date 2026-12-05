@@ -40,6 +40,7 @@ data:
     chown couchdb:couchdb /opt/couchdb/etc/local.d/livesync.ini
     /docker-entrypoint.sh /opt/couchdb/bin/couchdb &
     pid=$!
+    trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; exit 0' TERM INT
     i=0
     until curl -fsS -u "admin:${ADMIN_PASSWORD}" http://127.0.0.1:5984/_up >/dev/null; do
       i=$((i + 1))
@@ -125,7 +126,7 @@ spec:
       containers:
         - name: couchdb
           image: docker.io/library/couchdb:3.5.3
-          command: ["tini", "--", "/bin/sh", "/etc/livesync/start.sh"]
+          command: ["tini", "-g", "--", "/bin/sh", "/etc/livesync/start.sh"]
           ports:
             - name: http
               containerPort: 5984

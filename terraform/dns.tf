@@ -16,21 +16,6 @@ locals {
 # DNS Records
 # =============================================================================
 
-moved {
-  from = cloudflare_record.nuclio
-  to   = cloudflare_record.serverless
-}
-
-moved {
-  from = cloudflare_record.argocd
-  to   = cloudflare_record.public["argocd"]
-}
-
-moved {
-  from = cloudflare_record.serverless
-  to   = cloudflare_record.public["serverless"]
-}
-
 resource "cloudflare_record" "public" {
   for_each = local.public_hosts
 

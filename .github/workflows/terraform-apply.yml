@@ -41,6 +41,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
@@ -56,20 +58,60 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Terraform Plan
+        run: terraform plan -no-color -out=tfplan 2>&1 | tee /tmp/tfplan-output.txt
+
+      - name: Reject replacement of billed or stateful resources
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          text = open("/tmp/tfplan-output.txt", encoding="utf-8", errors="replace").read()
+          pattern = re.compile(
+              r"^.*# (oci_containerengine_cluster|oci_containerengine_node_pool|oci_core_vcn|oci_core_nat_gateway|oci_core_internet_gateway|oci_core_service_gateway|oci_core_subnet|oci_objectstorage_bucket)\.[^\n]*(must be replaced|will be destroyed).*$",
+              re.M,
+          )
+          hits = list(pattern.finditer(text))
+          if hits:
+              print("Refusing an apply that would replace or destroy protected OCI resources.")
+              for hit in hits:
+                  print(hit.group(0))
+              sys.exit(1)
+          PY
+
       - name: Terraform Apply
-        run: terraform apply -auto-approve
+        run: terraform apply -no-color -auto-approve tfplan
+
+      - name: Check if worker replacement is needed
+        id: worker_check
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only HEAD~1 HEAD -- terraform/oke.tf terraform/data.tf terraform/variables.tf scripts/replace_basic_oke_nodes.sh | grep -q .; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Read node pool id
         id: pool
+        if: steps.worker_check.outputs.needed == 'true'
         run: echo "id=$(terraform output -raw node_pool_id)" >> "$GITHUB_OUTPUT"
 
+      - name: Setup Python for OCI CLI
+        if: steps.worker_check.outputs.needed == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
       - name: Install OCI CLI
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh -o /tmp/oci-install.sh
-          bash /tmp/oci-install.sh --accept-all-defaults --exec-dir "$HOME/bin" --install-dir "$HOME/lib/oracle-cli"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
+        if: steps.worker_check.outputs.needed == 'true'
+        run: pip install --no-cache-dir oci-cli==3.97.1
 
       - name: Replace outdated worker nodes
+        if: steps.worker_check.outputs.needed == 'true'
         working-directory: ${{ github.workspace }}
         env:
           OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}

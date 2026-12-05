@@ -2,26 +2,6 @@
 # Cloudflare Access - Application & Policy
 # =============================================================================
 
-moved {
-  from = cloudflare_access_application.argocd
-  to   = cloudflare_access_application.public["argocd"]
-}
-
-moved {
-  from = cloudflare_access_application.nuclio
-  to   = cloudflare_access_application.public["serverless"]
-}
-
-moved {
-  from = cloudflare_access_policy.argocd
-  to   = cloudflare_access_policy.public["argocd"]
-}
-
-moved {
-  from = cloudflare_access_policy.nuclio
-  to   = cloudflare_access_policy.public["serverless"]
-}
-
 resource "cloudflare_access_application" "public" {
   for_each = local.access_hosts
 

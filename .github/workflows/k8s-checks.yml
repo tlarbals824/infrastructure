@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 jobs:
-  crowdsec-convention:
-    name: CrowdSec subPath convention
+  manifest-conventions:
+    name: Manifest conventions
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,20 +36,23 @@ jobs:
       - name: Lint CrowdSec subPath convention
         run: python scripts/lint_crowdsec_convention.py
 
-  nuclio-registry:
-    name: Nuclio registry convention
+      - name: Lint Nuclio registry convention
+        run: python scripts/lint_nuclio_registry.py
+
+      - name: Lint image hosts, Cloudflare IPs, and CrowdSec env
+        run: python scripts/lint_k8s_manifests.py
+
+  kustomize-build:
+    name: Kustomize build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-
-      - name: Install PyYAML
-        run: pip install pyyaml==6.0.3
-
-      - name: Lint Nuclio registry convention
-        run: python scripts/lint_nuclio_registry.py
+      - name: Build all Kustomize overlays
+        run: |
+          set -euo pipefail
+          for dir in k8s/edge k8s/infra/crowdsec k8s/infra/cert-manager k8s/infra/argocd k8s/apps; do
+            echo "Building ${dir}..."
+            kubectl kustomize "${dir}" >/dev/null
+          done

@@ -21,7 +21,7 @@ Traefik의 `no available server`는 HTTPRoute가 가리키는 Service에 ready �
 
 ## 인증서
 
-cert-manager HTTP-01은 Gateway solver다. ClusterIssuer의 parent는 `edge/public`이다. Helm 값 `config.enableGatewayAPI: true`가 있어야 `gateway-shim`이 돈다. `--feature-gates=ExperimentalGatewayAPISupport=true`는 1.17에서 이 컨트롤러를 켜지 않는다. 꺼져 있으면 로그가 `skipping disabled controller gateway-shim`이고 챌린지는 `gateway api is not enabled`다.
+cert-manager HTTP-01은 Gateway solver다. ClusterIssuer의 parent는 `edge/public`이다. Helm 값 `config.gatewayAPI.enabled: true`가 있어야 `gateway-shim`이 돈다. `--feature-gates=ExperimentalGatewayAPISupport=true`는 1.17에서 이 컨트롤러를 켜지 않는다. 꺼져 있으면 로그가 `skipping disabled controller gateway-shim`이고 챌린지는 `gateway api is not enabled`다.
 
 ## Traefik과 CrowdSec
 
@@ -31,7 +31,7 @@ Spread 라벨은 `app.kubernetes.io/instance=infra-traefik-edge`다. 릴리스 �
 
 CrowdSec bouncer는 Traefik 기동 때 `plugins.traefik.io`에서 받는다. 한 레플리카가 타임아웃 나면 그 프로세스는 플러그인을 끄고, bouncer를 쓰는 라우트를 버린 채 `404 page not found`를 계속 응답한다. `abortOnPluginFailure`가 켜져 있으면 그 프로세스는 종료되고 다시 받는다.
 
-Middleware `bouncer`는 HTTPRoute와 같은 네임스페이스에 있어야 한다. ExtensionRef에는 네임스페이스가 없다. LAPI는 `infra-crowdsec-service.crowdsec.svc.cluster.local:8080`이다. `crowdsec-service`라는 Service는 없다. Cloudflare IPv4 목록은 Helm의 `cloudflareIps` 앵커와 호스트 폴더의 Middleware다. 한쪽만 고치면 안 된다.
+Middleware `bouncer`는 HTTPRoute와 같은 네임스페이스에 있어야 한다. ExtensionRef에는 네임스페이스가 없다. LAPI는 `infra-crowdsec-service.crowdsec.svc.cluster.local:8080`이다. `crowdsec-service`라는 Service는 없다. LAPI의 `BOUNCER_KEY_edge`는 `crowdsec/crowdsec-bouncer-key` SealedSecret에서 주입한다. Cloudflare IPv4 목록은 Helm의 `cloudflareIps` 앵커와 호스트 폴더의 Middleware다. 한쪽만 고치면 `scripts/lint_k8s_manifests.py`가 실패한다.
 
 `livesync.simproject.kr`는 DNS만 있고 Access는 없다. 클라이언트는 CouchDB 기본 인증을 보내고, Access 로그인 페이지를 통과하지 못한다.
 
