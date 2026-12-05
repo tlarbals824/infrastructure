@@ -6,3 +6,4 @@ data:
   accounts.tlarbals824: apiKey, login
   accounts.tlarbals824.enabled: "true"
   url: https://argocd.simproject.kr
+  users.anonymous.enabled: "false"
