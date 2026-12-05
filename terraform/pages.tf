@@ -1,30 +1,10 @@
-# 정적 페이지 호스팅 (pages.simproject.kr -> tlarbals824/pages)
-resource "cloudflare_pages_project" "pages" {
-  account_id        = var.cloudflare_account_id
-  name              = "simproject-pages"
-  production_branch = "main"
-
-  source {
-    type = "github"
-    config {
-      owner             = "tlarbals824"
-      repo_name         = "pages"
-      production_branch = "main"
-    }
-  }
-}
-
-resource "cloudflare_pages_domain" "pages" {
-  account_id   = var.cloudflare_account_id
-  project_name = cloudflare_pages_project.pages.name
-  domain       = "pages.${local.domain_name}"
-}
-
+# 정적 페이지 호스팅 (pages.simproject.kr -> GitHub Pages tlarbals824/pages)
+# GitHub Pages Let's Encrypt 인증서 발급과 Fastly CDN 직결을 위해 proxied = false 로 둔다.
 resource "cloudflare_record" "pages" {
   zone_id = var.cloudflare_zone_id
   name    = "pages"
-  content = cloudflare_pages_project.pages.subdomain
+  content = "tlarbals824.github.io"
   type    = "CNAME"
-  proxied = true
+  proxied = false
   ttl     = 1
 }
