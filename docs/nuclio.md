@@ -61,7 +61,7 @@ OKE에는 docker daemon이 없으므로 `k8s/argocd-apps/infra.yaml` 의
 `dashboard.containerBuilderKind` 는 `kaniko` 입니다.
 
 빌드 결과는 클러스터 안 레지스트리로 푸시합니다. Deployment `registry` 가
-`crowdsec` 네임스페이스의 `core-pvc` subPath `registry` 를 마운트하고,
+OCI Object Storage `nuclio-registry` 버킷을 S3 호환 API로 마운트(stateless)하고,
 Service `registry:5000` 으로 받습니다. 레지스트리는 HTTP라서
 `dashboard.build.insecurePushRegistry` 가 켜져 있습니다. 워커의 CRI-O는
 DaemonSet `registry-node-config` 가 적어 둔 insecure registry 설정으로 같은

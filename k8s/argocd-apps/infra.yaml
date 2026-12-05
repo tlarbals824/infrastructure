@@ -552,7 +552,7 @@ spec:
             servicePort: 8070
             # OKE에 docker daemon이 없으므로 in-cluster 빌더(kaniko) 사용.
             # pushPullUrl 이 비면 Kaniko가 Docker Hub nuclio/processor-<name> 으로 푸시하고
-            # UNAUTHORIZED 로 실패한다. 대상은 crowdsec/registry (core-pvc subPath registry).
+            # UNAUTHORIZED 로 실패한다. 대상은 crowdsec/registry (OCI Object Storage nuclio-registry).
             containerBuilderKind: kaniko
             build:
               insecurePushRegistry: true

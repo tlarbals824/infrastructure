@@ -61,9 +61,11 @@ def main() -> int:
         errors.append(f"{REGISTRY_MANIFEST} has no Deployment registry")
     else:
         rendered = yaml.safe_dump(deployment)
-        if "subPath: registry" not in rendered or "claimName: core-pvc" not in rendered:
-            errors.append("Deployment registry must mount core-pvc subPath registry")
+        if "registry-config" not in rendered or "registry-s3" not in rendered:
+            errors.append("Deployment registry must mount registry-config and use registry-s3 credentials")
     manifest_text = open(REGISTRY_MANIFEST, encoding="utf-8").read()
+    if "bucket: nuclio-registry" not in manifest_text:
+        errors.append(f"{REGISTRY_MANIFEST} must configure OCI Object Storage bucket nuclio-registry")
     if PUSH_PULL_URL not in manifest_text:
         errors.append(f"{REGISTRY_MANIFEST} must publish {PUSH_PULL_URL} to the nodes")
 
@@ -73,7 +75,7 @@ def main() -> int:
             print(f"  - {error}")
         return 1
 
-    print(f"[OK] Nuclio pushes to {PUSH_PULL_URL} on core-pvc subPath registry")
+    print(f"[OK] Nuclio pushes to {PUSH_PULL_URL} backed by OCI Object Storage (nuclio-registry)")
     return 0
 
 

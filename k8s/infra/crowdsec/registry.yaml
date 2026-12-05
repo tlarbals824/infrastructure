@@ -1,6 +1,43 @@
 # In-cluster OCI registry for Nuclio function images.
-# Storage is core-pvc subPath registry. The claim is ReadWriteOnce, so this
-# pod must stay on the same node as CrowdSec LAPI, which already mounts it.
+# Image layers are stored in OCI Object Storage (nuclio-registry bucket) via
+# S3-compatible API so the registry stays stateless and does not share core-pvc.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: registry-config
+  namespace: crowdsec
+  labels:
+    app.kubernetes.io/name: registry
+    app.kubernetes.io/part-of: infra
+data:
+  config.yml: |
+    version: 0.1
+    log:
+      level: info
+      fields:
+        service: registry
+    storage:
+      delete:
+        enabled: true
+      cache:
+        blobdescriptor: inmemory
+      s3:
+        region: ap-chuncheon-1
+        regionendpoint: https://axgu3qzufd5m.compat.objectstorage.ap-chuncheon-1.oraclecloud.com
+        bucket: nuclio-registry
+        forcepathstyle: true
+        encrypt: false
+        rootdirectory: /
+      tag:
+        concurrencylimit: 5
+    http:
+      addr: :5000
+    health:
+      storagedriver:
+        enabled: true
+        interval: 10s
+        threshold: 3
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,8 +48,6 @@ metadata:
     app.kubernetes.io/part-of: infra
 spec:
   replicas: 1
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: registry
@@ -22,14 +57,6 @@ spec:
         app.kubernetes.io/name: registry
         app.kubernetes.io/part-of: infra
     spec:
-      affinity:
-        podAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  k8s-app: infra-crowdsec
-                  type: lapi
-              topologyKey: kubernetes.io/hostname
       containers:
         - name: registry
           image: docker.io/library/registry:3.1.2
@@ -37,10 +64,20 @@ spec:
             - name: http
               containerPort: 5000
           env:
-            - name: REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY
-              value: /var/lib/registry
-            - name: REGISTRY_STORAGE_DELETE_ENABLED
-              value: "true"
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: when_required
+            - name: REGISTRY_STORAGE_S3_ACCESSKEY
+              valueFrom:
+                secretKeyRef:
+                  name: registry-s3
+                  key: access-key-id
+            - name: REGISTRY_STORAGE_S3_SECRETKEY
+              valueFrom:
+                secretKeyRef:
+                  name: registry-s3
+                  key: secret-access-key
           readinessProbe:
             httpGet:
               path: /v2/
@@ -61,13 +98,14 @@ spec:
               cpu: 500m
               memory: 512Mi
           volumeMounts:
-            - name: data
-              mountPath: /var/lib/registry
-              subPath: registry
+            - name: config
+              mountPath: /etc/distribution/config.yml
+              subPath: config.yml
+              readOnly: true
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: core-pvc
+        - name: config
+          configMap:
+            name: registry-config
 ---
 apiVersion: v1
 kind: Service
@@ -170,7 +208,7 @@ spec:
             path: /etc
             type: Directory
 ---
-# Nuclio 함수 재빌드로 core-pvc(50Gi) 에 쌓이는 미참조 레이어를 주 1회 정리한다.
+# Nuclio 함수 재빌드로 nuclio-registry 버킷에 쌓이는 미참조 레이어를 주 1회 정리한다.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -195,21 +233,25 @@ spec:
             app.kubernetes.io/part-of: infra
         spec:
           restartPolicy: Never
-          affinity:
-            podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      k8s-app: infra-crowdsec
-                      type: lapi
-                  topologyKey: kubernetes.io/hostname
           containers:
             - name: gc
               image: docker.io/library/registry:3.1.2
               command: ["registry", "garbage-collect", "--delete-untagged", "/etc/distribution/config.yml"]
               env:
-                - name: REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY
-                  value: /var/lib/registry
+                - name: AWS_REQUEST_CHECKSUM_CALCULATION
+                  value: when_required
+                - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+                  value: when_required
+                - name: REGISTRY_STORAGE_S3_ACCESSKEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: registry-s3
+                      key: access-key-id
+                - name: REGISTRY_STORAGE_S3_SECRETKEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: registry-s3
+                      key: secret-access-key
               resources:
                 requests:
                   cpu: 50m
@@ -218,10 +260,11 @@ spec:
                   cpu: 500m
                   memory: 256Mi
               volumeMounts:
-                - name: data
-                  mountPath: /var/lib/registry
-                  subPath: registry
+                - name: config
+                  mountPath: /etc/distribution/config.yml
+                  subPath: config.yml
+                  readOnly: true
           volumes:
-            - name: data
-              persistentVolumeClaim:
-                claimName: core-pvc
+            - name: config
+              configMap:
+                name: registry-config
