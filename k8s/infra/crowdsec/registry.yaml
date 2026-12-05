@@ -11,6 +11,8 @@ metadata:
     app.kubernetes.io/part-of: infra
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: registry
@@ -167,3 +169,59 @@ spec:
           hostPath:
             path: /etc
             type: Directory
+---
+# Nuclio 함수 재빌드로 core-pvc(50Gi) 에 쌓이는 미참조 레이어를 주 1회 정리한다.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: registry-gc
+  namespace: crowdsec
+  labels:
+    app.kubernetes.io/name: registry
+    app.kubernetes.io/part-of: infra
+spec:
+  schedule: "30 19 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: registry-gc
+            app.kubernetes.io/part-of: infra
+        spec:
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      k8s-app: infra-crowdsec
+                      type: lapi
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: gc
+              image: docker.io/library/registry:3.1.2
+              command: ["registry", "garbage-collect", "--delete-untagged", "/etc/distribution/config.yml"]
+              env:
+                - name: REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY
+                  value: /var/lib/registry
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/registry
+                  subPath: registry
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: core-pvc

@@ -15,13 +15,14 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
+      activeDeadlineSeconds: 900
       template:
         metadata:
           labels:
             app.kubernetes.io/name: livesync-backup
             app.kubernetes.io/part-of: infra
         spec:
-          restartPolicy: OnFailure
+          restartPolicy: Never
           initContainers:
             - name: dump
               image: docker.io/library/node:22.21.0-alpine
@@ -29,10 +30,14 @@ spec:
               args:
                 - |
                   set -eu
+                  # node:alpine 기본 WORKDIR(/)에서 npm install 을 돌리면
+                  # "Tracker idealTree already exists" 로 실패한다.
+                  mkdir -p /tmp/couchbackup
+                  cd /tmp/couchbackup
                   npm install --omit=dev --no-audit --no-fund @cloudant/couchbackup@2.3.0
                   stamp=$(date -u +%Y%m%dT%H%M%SZ)
+                  export COUCH_URL="http://admin:${ADMIN_PASSWORD}@livesync.crowdsec.svc.cluster.local:5984"
                   ./node_modules/.bin/couchbackup \
-                    --url "http://admin:${ADMIN_PASSWORD}@livesync.crowdsec.svc.cluster.local:5984" \
                     --db obsidian \
                     > "/work/${stamp}.txt"
               env:
@@ -41,6 +46,13 @@ spec:
                     secretKeyRef:
                       name: livesync-auth
                       key: admin-password
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
               volumeMounts:
                 - name: work
                   mountPath: /work
@@ -100,9 +112,17 @@ spec:
                     secretKeyRef:
                       name: livesync-backup
                       key: secret-access-key
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
               volumeMounts:
                 - name: work
                   mountPath: /work
           volumes:
             - name: work
-              emptyDir: {}
+              emptyDir:
+                sizeLimit: 1Gi

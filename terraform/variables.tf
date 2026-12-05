@@ -40,14 +40,6 @@ variable "project_name" {
   default     = "myproject"
 }
 
-
-
-variable "common_tags" {
-  description = "Common freeform tags for all resources"
-  type        = map(string)
-  default     = {}
-}
-
 variable "kubernetes_version" {
   description = "Kubernetes version for OKE cluster"
   type        = string

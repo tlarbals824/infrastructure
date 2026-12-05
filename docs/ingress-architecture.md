@@ -28,7 +28,8 @@ OKE 클러스터의 Ingress 구조 및 TLS 인증서 관리 방법을 정리한 
 ┌─────────────────────────────────────────────────────────────────┐
 │  Backend Services                                               │
 │  - ArgoCD (argocd.simproject.kr)                               │
-│  - Nuclio Dashboard (serverless.simproject.kr)                     │
+│  - Nuclio Dashboard (serverless.simproject.kr)                  │
+│  - Obsidian LiveSync (livesync.simproject.kr)                   │
 │  - 추가 서비스 확장 가능                                          │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -90,8 +91,12 @@ spec:
       name: letsencrypt-prod-account-key
     solvers:
       - http01:
-          ingress:
-            ingressClassName: traefik
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: public
+                namespace: edge
 ```
 
 **위치:** `k8s/infra/cert-manager/`
@@ -194,21 +199,34 @@ kubectl get configmap coredns -n kube-system -o yaml
 ## 파일 구조
 
 ```
-k8s/infra/
-├── argocd/
-│   ├── ingress.yaml          # ArgoCD Ingress + TLS
+k8s/
+├── edge/
+│   ├── gateway.yaml              # Gateway/public (edge)
+│   ├── crowdsec-bouncer-key.yaml # SealedSecret (edge)
+│   ├── namespace.yaml
 │   ├── kustomization.yaml
-│   └── namespace.yaml
-├── cert-manager/
-│   ├── cluster-issuer.yaml   # Let's Encrypt ClusterIssuer
-│   └── kustomization.yaml
-├── ingress-nginx/
-│   ├── kustomization.yaml
-│   └── namespace.yaml
-└── serverless/   # Nuclio 대시보드 (serverless.simproject.kr)
+│   └── hosts/
+│       ├── argocd/               # listener, Certificate, ReferenceGrant, HTTPRoute, Middleware
+│       ├── serverless/
+│       └── livesync/
+└── infra/
+    ├── argocd/
+    │   ├── argocd-cm-patch.yaml
+    │   ├── argocd-cmd-params-cm-patch.yaml
+    │   ├── argocd-rbac-cm-patch.yaml
+    │   ├── argocd-server-patch.yaml
+    │   ├── kustomization.yaml
+    │   └── namespace.yaml
+    ├── cert-manager/
+    │   ├── cluster-issuer.yaml   # Let's Encrypt ClusterIssuer (gatewayHTTPRoute solver)
+    │   └── kustomization.yaml
+    └── crowdsec/
+        ├── crowdsec-bouncer-key.yaml
+        ├── pvc.yaml              # core-pvc (50Gi, RWO)
+        ├── registry.yaml         # Nuclio 함수 레지스트리 + registry-gc CronJob
+        ├── livesync.yaml         # Obsidian LiveSync CouchDB
+        └── livesync-backup.yaml  # 일일 OCI Object Storage 백업 CronJob
 ```
-> 참고: Nuclio는 helm 차트의 내장 `dashboard.ingress`로 노출하므로
-> `k8s/infra/<app>/` 별도 Ingress 파일이 없습니다.
 
 ## 참고 링크
 

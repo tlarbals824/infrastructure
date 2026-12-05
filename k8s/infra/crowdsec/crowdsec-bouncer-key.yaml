@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: crowdsec-bouncer-key
+  namespace: crowdsec
+spec:
+  encryptedData:
+    BOUNCER_KEY: AgBA+nO6mr+LwH2Fwyomrr+S+oJutO0illnrGl+IJ82O7s5ElH5GfF3nPYiNo4Qb3vp9vPgEroYEhAzIjne2gnwwAqMJnNQqD1ircvfj5S2txjYWlpk+rvuQXbsQQhJ2gKWKrVqltFiV96tDayR5wc7DA18Y3/K/byXYzpOKHe5L0pwXdeQVfjg+a8NJWFymJlouLIZNHGPyDKfU2BehFqY4domrZAX6Q6buuldiuhAzIfUpb98OXR/rlenXKNuyhYSJgX9/ngYR/ejNcRp7VLxcSHl/i6K4xT7w1i0uPclkwPd3sovYAcO+i2gukna633xDyGv5CdpIAGZ7oCJ7fr5LugZ0hwcLiFoQBwey2va/sP/d5AP8B4QSCKkbyZ9tXvQ89LI4RDUrwIRUvwzhx87Dabr4P2enUucN4rZljYYmzNpqNW5xnLf3M6d5jk97Yuq9scA+xK9D79omZQ9G1hso6ue9Woms6maPfeXZutrFDcQZzr88SQpowW14yIABTvGplfn4gY3XvpCfCaOgfZZt83UXEPVZD4RgXq6mL1zs7F/LetVC0mjLkm0Wn8EkSopzTbcsrV1aJ/PEaARV+R4l+mjlwZW1Tq8baCon622NqjzdQ5pWjp2Ub8vQlpqEkvYCdinyGRz9+Wyma2QMVccWN00M6h2HofKfl9vXF7klOaQo53DXe0Krn+VJM0zO9lTDNFLAQrEBNdYsZOhvila2YOB5l5LGUEx4t3TBJfwzUpj+g+Iz1mlzJCIE
+  template:
+    metadata:
+      name: crowdsec-bouncer-key
+      namespace: crowdsec

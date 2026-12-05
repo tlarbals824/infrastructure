@@ -30,6 +30,8 @@ kind: Application
 metadata:
   name: infra-cert-manager
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -88,6 +90,8 @@ kind: Application
 metadata:
   name: infra-cert-manager-issuers
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -112,49 +116,10 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: infra-argo-rollouts
-  namespace: argocd
-  finalizers:
-    - argoproj.io/resources-finalizer
-spec:
-  project: default
-
-  source:
-    repoURL: https://argoproj.github.io/argo-helm
-    chart: argo-rollouts
-    targetRevision: 2.43.8
-    helm:
-      values: |
-        dashboard:
-          enabled: true
-          # v1.10 대시보드는 주소를 비우면 127.0.0.1 만 연다. Service 가 붙지 않는다.
-          address: 0.0.0.0
-        controller:
-          replicas: 1
-
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: argo-rollouts
-
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
-      - ServerSideApply=true
-  ignoreDifferences:
-    - group: apiextensions.k8s.io
-      kind: CustomResourceDefinition
-      jsonPointers:
-        - /status
-        - /spec/preserveUnknownFields
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
   name: infra-traefik
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -175,9 +140,7 @@ spec:
           enabled: true
           minAvailable: 1
         ingressClass:
-          enabled: true
-          isDefaultClass: false
-          name: traefik
+          enabled: false
         gateway:
           enabled: false
         gatewayClass:
@@ -195,10 +158,8 @@ spec:
             allowCrossNamespace: true
           kubernetesGateway:
             enabled: true
-          # cert-manager HTTP-01 은 임시 Ingress 로 받는다.
           kubernetesIngress:
-            enabled: true
-            ingressClass: traefik
+            enabled: false
         volumes:
           - name: crowdsec-bouncer-key
             mountPath: /etc/traefik/crowdsec
@@ -243,6 +204,9 @@ spec:
           requests:
             cpu: 100m
             memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         topologySpreadConstraints:
           - maxSkew: 1
             topologyKey: kubernetes.io/hostname
@@ -270,11 +234,15 @@ spec:
     syncOptions:
       - CreateNamespace=true
 ---
+# 이름에 예전 ingress-nginx 가 남아 있지만, finalizer 와 Namespace/edge(및 NLB)가
+# 함께 묶여 있으므로 finalizer 제거 절차 없이 단순 개명하지 않는다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: infra-ingress-nginx-config
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -301,6 +269,8 @@ kind: Application
 metadata:
   name: infra-crowdsec
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -321,10 +291,54 @@ spec:
             repository: docker.io/alpine/kubectl
             tag: "1.37.2"
 
+        config:
+          profiles.yaml: |
+            name: permanent_ban_on_http_bf
+            filters:
+              - Alert.Remediation == true && Alert.GetScenario() contains "http"
+            decisions:
+              - type: ban
+                # 10년 = 영구 차단
+                duration: 87600h
+            on_success: break
+            ---
+            name: default_ip_remediation
+            filters:
+              - Alert.Remediation == true && Alert.GetScope() == "Ip"
+            decisions:
+              - type: ban
+                duration: 4h
+            on_success: break
+            ---
+            name: default_range_remediation
+            filters:
+              - Alert.Remediation == true && Alert.GetScope() == "Range"
+            decisions:
+              - type: ban
+                duration: 4h
+            on_success: break
+          scenarios:
+            http-bf-permanent.yaml: |
+              type: leaky
+              name: custom/http-bf-permanent
+              description: "Detect HTTP brute force and trigger permanent ban after 5 failures"
+              filter: "evt.Meta.log_type == 'http_access-log' && evt.Meta.http_status in ['401', '403']"
+              groupby: "evt.Meta.source_ip"
+              capacity: 4
+              leakspeed: "10m"
+              blackhole: "1h"
+              labels:
+                service: http
+                type: bruteforce
+                remediation: true
+
         lapi:
           env:
-            - name: BOUNCER_KEY_ingress
-              value: "${CROWDSEC_BOUNCER_KEY}"
+            - name: BOUNCER_KEY_edge
+              valueFrom:
+                secretKeyRef:
+                  name: crowdsec-bouncer-key
+                  key: BOUNCER_KEY
           persistentVolume:
             data:
               enabled: true
@@ -402,6 +416,8 @@ kind: Application
 metadata:
   name: infra-crowdsec-config
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -443,6 +459,13 @@ spec:
           tag: v0.9.1
         args:
           - --kubelet-insecure-tls
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
 
   destination:
     server: https://kubernetes.default.svc
@@ -460,6 +483,8 @@ kind: Application
 metadata:
   name: infra-sealed-secrets
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
   finalizers:
     - argoproj.io/resources-finalizer
 spec:
@@ -472,6 +497,13 @@ spec:
     helm:
       values: |
         fullnameOverride: sealed-secrets-controller
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
 
   destination:
     server: https://kubernetes.default.svc
@@ -506,6 +538,13 @@ spec:
               repository: quay.io/nuclio/controller
               tag: 1.17.11-arm64
               pullPolicy: IfNotPresent
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+              limits:
+                cpu: 300m
+                memory: 256Mi
 
           dashboard:
             enabled: true
@@ -525,6 +564,13 @@ spec:
               repository: quay.io/nuclio/dashboard
               tag: 1.17.11-arm64
               pullPolicy: IfNotPresent
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
             # Cloudflare Access가 로그인을 담당한다.
             authConfig:
               kind: nop

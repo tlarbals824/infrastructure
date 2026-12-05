@@ -5,11 +5,4 @@ metadata:
 data:
   accounts.tlarbals824: apiKey, login
   accounts.tlarbals824.enabled: "true"
-  extension.config: |
-    extensions:
-      - name: argo-rollouts
-        backend:
-          services:
-            - url: http://infra-argo-rollouts-dashboard.argo-rollouts:3100/api/v1
   url: https://argocd.simproject.kr
-  users.anonymous.enabled: "true"

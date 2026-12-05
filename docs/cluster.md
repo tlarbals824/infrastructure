@@ -29,7 +29,7 @@ Kubernetes API 6443은 IP 제한을 두지 않는다. 로그인이 게이트다.
 
 `crowdsec/core-pvc`는 OCI 블록 볼륨 50Gi, `ReadWriteOnce`다. 클레임은 네임스페이스 밖 파드가 마운트할 수 없고, 한 노드에만 붙는다. 레지스트리 subPath `registry`와 CrowdSec LAPI는 같은 노드에 둔다. `crowdsec`은 역할 이름이 아니다. 디스크가 그 네임스페이스에 있어서 소비자도 거기 있다.
 
-subPath를 쓰는 CrowdSec 값은 `cleanup-subpath-dirs` init container와 같이 둔다. `scripts/lint_crowdsec_convention.py`가 검사한다. 그 정리는 `config/`와 `crowdsec/`만 지운다. `registry/`와 LiveSync `livesync/`는 지우지 않는다. CouchDB와 백업 CronJob도 이 클레임을 같은 노드에서 쓴다.
+subPath를 쓰는 CrowdSec 값은 `cleanup-subpath-dirs` init container와 같이 둔다. `scripts/lint_crowdsec_convention.py`가 검사한다. 그 정리는 `config/`와 `crowdsec/`만 지운다. `registry/`와 LiveSync `livesync/`는 지우지 않는다. CouchDB와 `registry-gc` CronJob도 이 클레임을 같은 노드에서 쓴다. 백업 CronJob(`livesync-backup`)은 HTTP로 CouchDB를 덤프해 `emptyDir`에 쓴 뒤 OCI Object Storage `livesync-backup` 버킷에 올린다.
 
 ## 노드를 바꿀 때
 
@@ -39,4 +39,4 @@ Terraform 은 노드 풀의 쿠버네티스 버전과 이미지만 제자리에�
 
 삭제는 유예 `PT20M` 뒤에 파드가 남아 있어도 그 인스턴스를 강제 종료한다. 종료 전에 그 인스턴스의 부트 볼륨 OCID를 기록하고, 종료 뒤에도 `AVAILABLE`이면 그 볼륨만 지운다. 붙어 있지 않은 볼륨을 훑어 지우지 않는다. `core-pvc`는 블록 볼륨이라 노드를 지울 때 분리만 되고 클레임은 남는다.
 
-클러스터, 노드 풀, VCN, NAT, 인터넷 게이트웨이, 서비스 게이트웨이, 서브넷은 `prevent_destroy`다. plan이 이것을 교체하거나 지우면 apply 전에 실패한다. 클러스터를 다시 만들면 Terraform 밖에 있는 NLB와 블록 볼륨이 남는다.
+클러스터, 노드 풀, VCN, NAT, 인터넷 게이트웨이, 서비스 게이트웨이, 서브넷, `livesync-backup` 버킷은 `prevent_destroy`다. plan/apply가 이것을 교체하거나 지우면 적용 전에 실패한다. 클러스터를 다시 만들면 Terraform 밖에 있는 NLB와 블록 볼륨이 남는다.
