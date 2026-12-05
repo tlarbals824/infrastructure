@@ -22,3 +22,5 @@ terraform.tfvars
 .omx/
 .claude/
 auth
+__pycache__/
+*.pyc

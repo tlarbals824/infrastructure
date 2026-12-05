@@ -20,7 +20,7 @@ init 컨테이너의 busybox는 `docker.io/library/busybox:1.37.0`이다. 이 �
 
 대시보드에서 코드를 배포하면 Kaniko가 함수 이미지를 푸시한다. `registry.pushPullUrl`이 비어 있으면 `nuclio/processor-<name>`을 Docker Hub로 밀고 `UNAUTHORIZED`가 난다. 대상은 `registry.crowdsec.svc.cluster.local:5000`이다. `scripts/lint_nuclio_registry.py`가 비어 있는 값을 실패로 처리한다.
 
-레지스트리는 HTTP다. `dashboard.build.insecurePushRegistry`가 켜져 있어야 푸시된다. 데이터는 `crowdsec/core-pvc`의 subPath `registry`다. 배치 제약은 [클러스터 제약](cluster.md)에 있다.
+레지스트리는 HTTP다. `dashboard.build.insecurePushRegistry`가 켜져 있어야 푸시된다. 데이터는 OCI Object Storage `nuclio-registry` 버킷(S3 호환 API)에 저장되어 stateless로 돈다.
 
 워커의 DNS는 VCN 리졸버 `169.254.169.254`라서 `*.svc.cluster.local`을 풀지 못한다. DaemonSet `registry-node-config`가 ClusterIP를 `/etc/hosts`에 넣고 CRI-O insecure registry로 등록한다. 이 설정이 없으면 kubelet은 `no such host`로 `ImagePullBackOff`가 된다. 레지스트리 안의 pull은 그 다음에야 의미가 있다.
 

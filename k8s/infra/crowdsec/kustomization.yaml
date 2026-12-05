@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - crowdsec-bouncer-key.yaml
   - pvc.yaml
+  - registry-s3.yaml
   - registry.yaml
   - livesync-auth.yaml
   - livesync-backup-secret.yaml
